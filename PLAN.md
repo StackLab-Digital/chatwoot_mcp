@@ -1,18 +1,19 @@
 # 🗺️ Roadmap de Implementação - Chatwoot MCP Server
 
 **Última atualização:** 2025-11-08
-**Status atual:** 27/103 ferramentas (26% de cobertura)
+**Status atual:** 55/103 ferramentas (53% de cobertura)
+**Fases completas:** 3/5 (60% do roadmap)
 
 ---
 
 ## 📊 Status Atual
 
-### ✅ Ferramentas Implementadas (27)
+### ✅ Ferramentas Implementadas (55)
 
 #### **Setup & Configuração (1)**
 - `chatwoot_setup` - Configurar credenciais
 
-#### **Account & Profile (5)**
+#### **Account & Profile (4)**
 - `chatwoot_get_account` - Informações da conta
 - `chatwoot_get_profile` - Perfil do agente
 - `chatwoot_update_profile` - Atualizar perfil
@@ -22,7 +23,7 @@
 - `chatwoot_list_inboxes` - Listar caixas de entrada
 - `chatwoot_list_conversations` - Listar conversas com filtros
 
-#### **Messages & Conversation Management (10)**
+#### **Messages & Conversation Management (11)**
 - `chatwoot_send_message` - Enviar mensagem
 - `chatwoot_update_conversation` - Atualizar status
 - `chatwoot_list_messages` - Listar mensagens
@@ -33,26 +34,58 @@
 - `chatwoot_set_conversation_priority` - Definir prioridade
 - `chatwoot_send_private_note` - Enviar nota privada
 - `chatwoot_toggle_conversation_status` - Alternar status
+- `chatwoot_delete_message` - Deletar mensagem
 
-#### **Contacts (5)**
+#### **Contacts (7)** ✅ CRUD Completo
 - `chatwoot_list_contacts` - Listar contatos
 - `chatwoot_get_contact` - Obter detalhes
 - `chatwoot_create_contact` - Criar contato
 - `chatwoot_update_contact` - Atualizar contato
 - `chatwoot_search_contacts` - Buscar contatos
+- `chatwoot_delete_contact` - Deletar contato
+- `chatwoot_get_contact_conversations` - Histórico de conversas
 
-#### **Labels (2)**
+#### **Labels (4)** ✅ CRUD Completo
 - `chatwoot_list_labels` - Listar etiquetas
 - `chatwoot_create_label` - Criar etiqueta
+- `chatwoot_update_label` - Atualizar etiqueta
+- `chatwoot_delete_label` - Deletar etiqueta
 
-#### **Teams (1)**
+#### **Teams (7)** ✅ CRUD Completo
 - `chatwoot_list_teams` - Listar equipes
+- `chatwoot_create_team` - Criar equipe
+- `chatwoot_update_team` - Atualizar equipe
+- `chatwoot_delete_team` - Deletar equipe
+- `chatwoot_list_team_members` - Listar membros
+- `chatwoot_add_team_member` - Adicionar membro
+- `chatwoot_remove_team_member` - Remover membro
 
-#### **Agents (1)**
+#### **Agents (4)** ✅ CRUD Completo
 - `chatwoot_list_agents` - Listar agentes
+- `chatwoot_create_agent` - Criar agente
+- `chatwoot_update_agent` - Atualizar agente
+- `chatwoot_remove_agent` - Remover agente
 
-#### **Canned Responses (1)**
+#### **Canned Responses (4)** ✅ CRUD Completo
 - `chatwoot_list_canned_responses` - Listar respostas prontas
+- `chatwoot_create_canned_response` - Criar resposta pronta
+- `chatwoot_update_canned_response` - Atualizar resposta
+- `chatwoot_delete_canned_response` - Deletar resposta
+
+#### **Reports & Analytics (6)** ✅ Completo
+- `chatwoot_get_conversation_metrics` - Métricas de conversas
+- `chatwoot_get_agent_metrics` - Performance dos agentes
+- `chatwoot_get_team_metrics` - Performance das equipes
+- `chatwoot_get_inbox_metrics` - Métricas por inbox
+- `chatwoot_get_label_metrics` - Métricas por label
+- `chatwoot_get_account_summary` - Resumo geral da conta
+
+#### **Custom Attributes (5)** ✅ CRUD Completo
+- `chatwoot_list_custom_attributes` - Listar campos personalizados
+- `chatwoot_get_custom_attribute` - Obter campo específico
+- `chatwoot_create_custom_attribute` - Criar campo personalizado
+- `chatwoot_update_custom_attribute` - Atualizar campo
+- `chatwoot_delete_custom_attribute` - Deletar campo
 
 ---
 
@@ -346,59 +379,68 @@ DELETE /api/v1/accounts/{id}/webhooks/{id}
 
 ## 📋 Checklist de Implementação
 
-### **FASE 1: OPÇÃO A - CRUD Completo** (PRÓXIMA)
+### **✅ FASE 1: OPÇÃO A - CRUD Completo** (CONCLUÍDA)
 
 **Labels:**
-- [ ] `chatwoot_update_label`
-- [ ] `chatwoot_delete_label`
+- [x] `chatwoot_update_label`
+- [x] `chatwoot_delete_label`
 
 **Teams:**
-- [ ] `chatwoot_create_team`
-- [ ] `chatwoot_update_team`
-- [ ] `chatwoot_delete_team`
-- [ ] `chatwoot_list_team_members`
-- [ ] `chatwoot_add_team_member`
-- [ ] `chatwoot_remove_team_member`
+- [x] `chatwoot_create_team`
+- [x] `chatwoot_update_team`
+- [x] `chatwoot_delete_team`
+- [x] `chatwoot_list_team_members`
+- [x] `chatwoot_add_team_member`
+- [x] `chatwoot_remove_team_member`
 
 **Agents:**
-- [ ] `chatwoot_create_agent`
-- [ ] `chatwoot_update_agent`
-- [ ] `chatwoot_remove_agent`
+- [x] `chatwoot_create_agent`
+- [x] `chatwoot_update_agent`
+- [x] `chatwoot_remove_agent`
 
 **Canned Responses:**
-- [ ] `chatwoot_create_canned_response`
-- [ ] `chatwoot_update_canned_response`
-- [ ] `chatwoot_delete_canned_response`
+- [x] `chatwoot_create_canned_response`
+- [x] `chatwoot_update_canned_response`
+- [x] `chatwoot_delete_canned_response`
 
 **Contacts:**
-- [ ] `chatwoot_delete_contact`
-- [ ] `chatwoot_get_contact_conversations`
+- [x] `chatwoot_delete_contact`
+- [x] `chatwoot_get_contact_conversations`
 
 **Messages:**
-- [ ] `chatwoot_delete_message`
+- [x] `chatwoot_delete_message`
+
+**Resultado:** 27 → 44 ferramentas (43% de cobertura)
+**Commit:** `5af5dc6` - 17 ferramentas, +1,077 linhas
 
 ---
 
-### **FASE 2: OPÇÃO C - Analytics**
+### **✅ FASE 2: OPÇÃO C - Analytics** (CONCLUÍDA)
 
 **Reports:**
-- [ ] `chatwoot_get_conversation_metrics`
-- [ ] `chatwoot_get_agent_metrics`
-- [ ] `chatwoot_get_team_metrics`
-- [ ] `chatwoot_get_inbox_metrics`
-- [ ] `chatwoot_get_label_metrics`
-- [ ] `chatwoot_get_account_summary`
+- [x] `chatwoot_get_conversation_metrics`
+- [x] `chatwoot_get_agent_metrics`
+- [x] `chatwoot_get_team_metrics`
+- [x] `chatwoot_get_inbox_metrics`
+- [x] `chatwoot_get_label_metrics`
+- [x] `chatwoot_get_account_summary`
+
+**Resultado:** 44 → 50 ferramentas (49% de cobertura)
+**Commit:** `1e8bfe8` - 6 ferramentas, +447 linhas
 
 ---
 
-### **FASE 3: OPÇÃO B - Custom Attributes**
+### **✅ FASE 3: OPÇÃO B - Custom Attributes** (CONCLUÍDA)
 
 **Custom Attributes:**
-- [ ] `chatwoot_list_custom_attributes`
-- [ ] `chatwoot_get_custom_attribute`
-- [ ] `chatwoot_create_custom_attribute`
-- [ ] `chatwoot_update_custom_attribute`
-- [ ] `chatwoot_delete_custom_attribute`
+- [x] `chatwoot_list_custom_attributes`
+- [x] `chatwoot_get_custom_attribute`
+- [x] `chatwoot_create_custom_attribute`
+- [x] `chatwoot_update_custom_attribute`
+- [x] `chatwoot_delete_custom_attribute`
+
+**Resultado:** 50 → 55 ferramentas (53% de cobertura)
+**Commit:** `4741e20` - 5 ferramentas, +337 linhas
 
 ---
 
@@ -516,20 +558,23 @@ DELETE /api/v1/accounts/{id}/webhooks/{id}
 
 ### **Objetivos Quantitativos**
 
-| Métrica | Atual | Meta Fase 1 | Meta Final |
-|---------|-------|-------------|------------|
-| **Ferramentas** | 27 | 44 | 67 |
-| **Cobertura API** | 26% | 43% | 65% |
-| **Categorias completas** | 1/16 | 5/16 | 10/16 |
-| **CRUD completos** | 1 | 6 | 8 |
+| Métrica | Inicial | Atual | Meta Final |
+|---------|---------|-------|------------|
+| **Ferramentas** | 27 | **55** | 67 |
+| **Cobertura API** | 26% | **53%** | 65% |
+| **Categorias completas** | 1/16 | **6/16** | 10/16 |
+| **CRUD completos** | 1 | **6** | 8 |
+| **Fases completas** | 0/5 | **3/5** | 5/5 |
 
 ### **Categorias Completas (CRUD 100%)**
 
-✅ **Contacts** - 5/5 ferramentas (após Opção A: 7/7)
-⏳ **Labels** - 2/4 ferramentas → Fase 1 completa
-⏳ **Teams** - 1/8 ferramentas → Fase 1 completa
-⏳ **Agents** - 1/4 ferramentas → Fase 1 completa
-⏳ **Canned Responses** - 1/4 ferramentas → Fase 1 completa
+✅ **Contacts** - 7/7 ferramentas (100%)
+✅ **Labels** - 4/4 ferramentas (100%)
+✅ **Teams** - 7/7 ferramentas (100%)
+✅ **Agents** - 4/4 ferramentas (100%)
+✅ **Canned Responses** - 4/4 ferramentas (100%)
+✅ **Custom Attributes** - 5/5 ferramentas (100%)
+✅ **Reports & Analytics** - 6/6 ferramentas (100%)
 
 ---
 
