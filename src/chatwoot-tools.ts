@@ -217,9 +217,14 @@ export class ChatwootTools {
 		// Labels
 		this.registerListLabelsTool();
 		this.registerCreateLabelTool();
+		this.registerUpdateLabelTool();
+		this.registerDeleteLabelTool();
 
 		// Canned Responses
 		this.registerListCannedResponsesTool();
+		this.registerCreateCannedResponseTool();
+		this.registerUpdateCannedResponseTool();
+		this.registerDeleteCannedResponseTool();
 
 		// Contacts
 		this.registerListContactsTool();
@@ -227,9 +232,27 @@ export class ChatwootTools {
 		this.registerCreateContactTool();
 		this.registerUpdateContactTool();
 		this.registerSearchContactsTool();
+		this.registerDeleteContactTool();
+		this.registerGetContactConversationsTool();
+
+		// Team Management
+		this.registerCreateTeamTool();
+		this.registerUpdateTeamTool();
+		this.registerDeleteTeamTool();
+		this.registerListTeamMembersTool();
+		this.registerAddTeamMemberTool();
+		this.registerRemoveTeamMemberTool();
+
+		// Agent Management
+		this.registerCreateAgentTool();
+		this.registerUpdateAgentTool();
+		this.registerRemoveAgentTool();
+
+		// Message Management
+		this.registerDeleteMessageTool();
 
 		this.logger.info("Ferramentas registradas com sucesso", {
-			count: 27,
+			count: 44,
 		});
 	}
 
@@ -1494,6 +1517,1059 @@ export class ChatwootTools {
 					this.logger.error("Erro ao buscar contatos", error as Error, {
 						clientId,
 						query,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_label
+	 * Atualiza uma etiqueta existente
+	 */
+	private registerUpdateLabelTool() {
+		this.server.tool(
+			"chatwoot_update_label",
+			{
+				label_id: z.number().int().positive("label_id deve ser um número positivo").describe("ID da label"),
+				title: z.string().optional().describe("Novo título da etiqueta"),
+				description: z.string().optional().describe("Nova descrição da etiqueta"),
+				color: z.string().regex(/^#[A-Fa-f0-9]{6}$/, "Cor deve ser um código hexadecimal válido (ex: #FF5733)").optional().describe("Nova cor em hexadecimal"),
+				show_on_sidebar: z.boolean().optional().describe("Mostrar na barra lateral"),
+			},
+			async ({ label_id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando label", {
+						clientId,
+						label_id,
+						fields: Object.keys(params),
+					});
+
+					const config = this.getConfig(clientId);
+
+					const label = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.LABEL(config.accountId, label_id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de labels
+					chatwootCache.delete(`labels:${clientId}`);
+
+					this.logger.info("Label atualizado com sucesso", {
+						clientId,
+						label_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Label"), label),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar label", error as Error, {
+						clientId,
+						label_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_label
+	 * Deleta uma etiqueta
+	 */
+	private registerDeleteLabelTool() {
+		this.server.tool(
+			"chatwoot_delete_label",
+			{
+				label_id: z.number().int().positive("label_id deve ser um número positivo").describe("ID da label"),
+			},
+			async ({ label_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando label", { clientId, label_id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.LABEL(config.accountId, label_id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache de labels
+					chatwootCache.delete(`labels:${clientId}`);
+
+					this.logger.info("Label deletado com sucesso", { clientId, label_id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Label")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar label", error as Error, {
+						clientId,
+						label_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_team
+	 * Cria uma nova equipe
+	 */
+	private registerCreateTeamTool() {
+		this.server.tool(
+			"chatwoot_create_team",
+			{
+				name: z.string().min(1, "Nome não pode ser vazio").describe("Nome da equipe"),
+				description: z.string().optional().describe("Descrição da equipe"),
+				allow_auto_assign: z.boolean().default(true).describe("Permitir atribuição automática"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando equipe", {
+						clientId,
+						name: params.name,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const team = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAMS(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de teams
+					chatwootCache.delete(`teams:${clientId}`);
+
+					this.logger.info("Equipe criada com sucesso", {
+						clientId,
+						name: params.name,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Equipe"), team),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar equipe", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_team
+	 * Atualiza uma equipe existente
+	 */
+	private registerUpdateTeamTool() {
+		this.server.tool(
+			"chatwoot_update_team",
+			{
+				team_id: z.number().int().positive("team_id deve ser um número positivo").describe("ID da equipe"),
+				name: z.string().optional().describe("Novo nome da equipe"),
+				description: z.string().optional().describe("Nova descrição da equipe"),
+				allow_auto_assign: z.boolean().optional().describe("Permitir atribuição automática"),
+			},
+			async ({ team_id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando equipe", {
+						clientId,
+						team_id,
+						fields: Object.keys(params),
+					});
+
+					const config = this.getConfig(clientId);
+
+					const team = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAM(config.accountId, team_id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de teams
+					chatwootCache.delete(`teams:${clientId}`);
+
+					this.logger.info("Equipe atualizada com sucesso", {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Equipe"), team),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar equipe", error as Error, {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_team
+	 * Deleta uma equipe
+	 */
+	private registerDeleteTeamTool() {
+		this.server.tool(
+			"chatwoot_delete_team",
+			{
+				team_id: z.number().int().positive("team_id deve ser um número positivo").describe("ID da equipe"),
+			},
+			async ({ team_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando equipe", { clientId, team_id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAM(config.accountId, team_id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache de teams
+					chatwootCache.delete(`teams:${clientId}`);
+
+					this.logger.info("Equipe deletada com sucesso", { clientId, team_id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Equipe")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar equipe", error as Error, {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_team_members
+	 * Lista todos os membros de uma equipe
+	 */
+	private registerListTeamMembersTool() {
+		this.server.tool(
+			"chatwoot_list_team_members",
+			{
+				team_id: z.number().int().positive("team_id deve ser um número positivo").describe("ID da equipe"),
+			},
+			async ({ team_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando membros da equipe", { clientId, team_id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `team_members:${clientId}:${team_id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Team members obtidos do cache", { clientId, team_id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const members = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAM_MEMBERS(config.accountId, team_id),
+					);
+
+					// Armazena no cache por 10 minutos
+					chatwootCache.set(cacheKey, members, 10 * 60 * 1000);
+
+					this.logger.info("Membros da equipe listados com sucesso", {
+						clientId,
+						team_id,
+						count: Array.isArray(members) ? members.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(members)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar membros da equipe", error as Error, {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_add_team_member
+	 * Adiciona um agente a uma equipe
+	 */
+	private registerAddTeamMemberTool() {
+		this.server.tool(
+			"chatwoot_add_team_member",
+			{
+				team_id: z.number().int().positive("team_id deve ser um número positivo").describe("ID da equipe"),
+				user_ids: z.array(z.number().int().positive()).min(1, "Deve fornecer pelo menos um user_id").describe("Array de IDs de usuários"),
+			},
+			async ({ team_id, user_ids }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Adicionando membros à equipe", {
+						clientId,
+						team_id,
+						user_ids,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAM_MEMBERS(config.accountId, team_id),
+						{
+							method: "POST",
+							body: JSON.stringify({ user_ids }),
+						},
+					);
+
+					// Invalida cache de team members
+					chatwootCache.delete(`team_members:${clientId}:${team_id}`);
+					chatwootCache.delete(`teams:${clientId}`);
+
+					this.logger.info("Membros adicionados com sucesso", {
+						clientId,
+						team_id,
+						user_ids,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Membros adicionados à equipe com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao adicionar membros", error as Error, {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_remove_team_member
+	 * Remove um agente de uma equipe
+	 */
+	private registerRemoveTeamMemberTool() {
+		this.server.tool(
+			"chatwoot_remove_team_member",
+			{
+				team_id: z.number().int().positive("team_id deve ser um número positivo").describe("ID da equipe"),
+				user_ids: z.array(z.number().int().positive()).min(1, "Deve fornecer pelo menos um user_id").describe("Array de IDs de usuários"),
+			},
+			async ({ team_id, user_ids }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Removendo membros da equipe", {
+						clientId,
+						team_id,
+						user_ids,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAM_MEMBERS(config.accountId, team_id),
+						{
+							method: "DELETE",
+							body: JSON.stringify({ user_ids }),
+						},
+					);
+
+					// Invalida cache de team members
+					chatwootCache.delete(`team_members:${clientId}:${team_id}`);
+					chatwootCache.delete(`teams:${clientId}`);
+
+					this.logger.info("Membros removidos com sucesso", {
+						clientId,
+						team_id,
+						user_ids,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Membros removidos da equipe com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao remover membros", error as Error, {
+						clientId,
+						team_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_agent
+	 * Cria um novo agente na conta
+	 */
+	private registerCreateAgentTool() {
+		this.server.tool(
+			"chatwoot_create_agent",
+			{
+				name: z.string().min(1, "Nome não pode ser vazio").describe("Nome do agente"),
+				email: z.string().email("Email inválido").describe("Email do agente"),
+				role: z.enum(["agent", "administrator"]).describe("Função do agente"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando agente", {
+						clientId,
+						email: params.email,
+					});
+
+					// Validação de email
+					if (!isValidEmail(params.email)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_EMAIL);
+					}
+
+					const config = this.getConfig(clientId);
+
+					const agent = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.AGENTS(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de agents
+					chatwootCache.delete(`agents:${clientId}`);
+
+					this.logger.info("Agente criado com sucesso", {
+						clientId,
+						email: params.email,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Agente"), agent),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar agente", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_agent
+	 * Atualiza um agente existente
+	 */
+	private registerUpdateAgentTool() {
+		this.server.tool(
+			"chatwoot_update_agent",
+			{
+				agent_id: z.number().int().positive("agent_id deve ser um número positivo").describe("ID do agente"),
+				name: z.string().optional().describe("Novo nome do agente"),
+				role: z.enum(["agent", "administrator"]).optional().describe("Nova função do agente"),
+				availability: z.enum(["online", "offline", "busy"]).optional().describe("Nova disponibilidade"),
+			},
+			async ({ agent_id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando agente", {
+						clientId,
+						agent_id,
+						fields: Object.keys(params),
+					});
+
+					const config = this.getConfig(clientId);
+
+					const agent = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.AGENT(config.accountId, agent_id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de agents
+					chatwootCache.delete(`agents:${clientId}`);
+
+					this.logger.info("Agente atualizado com sucesso", {
+						clientId,
+						agent_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Agente"), agent),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar agente", error as Error, {
+						clientId,
+						agent_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_remove_agent
+	 * Remove um agente da conta
+	 */
+	private registerRemoveAgentTool() {
+		this.server.tool(
+			"chatwoot_remove_agent",
+			{
+				agent_id: z.number().int().positive("agent_id deve ser um número positivo").describe("ID do agente"),
+			},
+			async ({ agent_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Removendo agente", { clientId, agent_id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.AGENT(config.accountId, agent_id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache de agents
+					chatwootCache.delete(`agents:${clientId}`);
+
+					this.logger.info("Agente removido com sucesso", { clientId, agent_id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Agente")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao remover agente", error as Error, {
+						clientId,
+						agent_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_canned_response
+	 * Cria uma nova resposta pronta
+	 */
+	private registerCreateCannedResponseTool() {
+		this.server.tool(
+			"chatwoot_create_canned_response",
+			{
+				short_code: z.string().min(1, "Short code não pode ser vazio").describe("Código curto para ativar a resposta"),
+				content: z.string().min(1, "Conteúdo não pode ser vazio").describe("Conteúdo da resposta pronta"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando resposta pronta", {
+						clientId,
+						short_code: params.short_code,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const cannedResponse = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CANNED_RESPONSES(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de canned responses
+					chatwootCache.delete(`canned:${clientId}`);
+
+					this.logger.info("Resposta pronta criada com sucesso", {
+						clientId,
+						short_code: params.short_code,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Resposta pronta"), cannedResponse),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar resposta pronta", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_canned_response
+	 * Atualiza uma resposta pronta existente
+	 */
+	private registerUpdateCannedResponseTool() {
+		this.server.tool(
+			"chatwoot_update_canned_response",
+			{
+				id: z.number().int().positive("id deve ser um número positivo").describe("ID da resposta pronta"),
+				short_code: z.string().optional().describe("Novo código curto"),
+				content: z.string().optional().describe("Novo conteúdo"),
+			},
+			async ({ id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando resposta pronta", {
+						clientId,
+						id,
+						fields: Object.keys(params),
+					});
+
+					const config = this.getConfig(clientId);
+
+					const cannedResponse = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CANNED_RESPONSE(config.accountId, id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de canned responses
+					chatwootCache.delete(`canned:${clientId}`);
+
+					this.logger.info("Resposta pronta atualizada com sucesso", {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Resposta pronta"), cannedResponse),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar resposta pronta", error as Error, {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_canned_response
+	 * Deleta uma resposta pronta
+	 */
+	private registerDeleteCannedResponseTool() {
+		this.server.tool(
+			"chatwoot_delete_canned_response",
+			{
+				id: z.number().int().positive("id deve ser um número positivo").describe("ID da resposta pronta"),
+			},
+			async ({ id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando resposta pronta", { clientId, id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CANNED_RESPONSE(config.accountId, id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache de canned responses
+					chatwootCache.delete(`canned:${clientId}`);
+
+					this.logger.info("Resposta pronta deletada com sucesso", { clientId, id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Resposta pronta")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar resposta pronta", error as Error, {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_contact
+	 * Deleta um contato
+	 */
+	private registerDeleteContactTool() {
+		this.server.tool(
+			"chatwoot_delete_contact",
+			{
+				contact_id: z.number().int().positive("contact_id deve ser um número positivo").describe("ID do contato"),
+			},
+			async ({ contact_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando contato", { clientId, contact_id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONTACT(config.accountId, contact_id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache do contato
+					chatwootCache.delete(`contact:${clientId}:${contact_id}`);
+
+					this.logger.info("Contato deletado com sucesso", { clientId, contact_id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Contato")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar contato", error as Error, {
+						clientId,
+						contact_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_contact_conversations
+	 * Obtém o histórico de conversas de um contato
+	 */
+	private registerGetContactConversationsTool() {
+		this.server.tool(
+			"chatwoot_get_contact_conversations",
+			{
+				contact_id: z.number().int().positive("contact_id deve ser um número positivo").describe("ID do contato"),
+			},
+			async ({ contact_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo conversas do contato", { clientId, contact_id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `contact_conversations:${clientId}:${contact_id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Contact conversations obtidos do cache", { clientId, contact_id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const conversations = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONTACT_CONVERSATIONS(config.accountId, contact_id),
+					);
+
+					// Armazena no cache por 3 minutos
+					chatwootCache.set(cacheKey, conversations, 3 * 60 * 1000);
+
+					this.logger.info("Conversas do contato obtidas com sucesso", {
+						clientId,
+						contact_id,
+						count: Array.isArray(conversations) ? conversations.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(conversations)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter conversas do contato", error as Error, {
+						clientId,
+						contact_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_message
+	 * Deleta uma mensagem de uma conversa
+	 */
+	private registerDeleteMessageTool() {
+		this.server.tool(
+			"chatwoot_delete_message",
+			{
+				conversation_id: z.number().int().positive("conversation_id deve ser um número positivo").describe("ID da conversa"),
+				message_id: z.number().int().positive("message_id deve ser um número positivo").describe("ID da mensagem"),
+			},
+			async ({ conversation_id, message_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando mensagem", { clientId, conversation_id, message_id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.MESSAGE(config.accountId, conversation_id, message_id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida cache de mensagens
+					chatwootCache.delete(`messages:${clientId}:${conversation_id}`);
+
+					this.logger.info("Mensagem deletada com sucesso", { clientId, conversation_id, message_id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Mensagem")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar mensagem", error as Error, {
+						clientId,
+						conversation_id,
+						message_id,
 					});
 
 					return {
