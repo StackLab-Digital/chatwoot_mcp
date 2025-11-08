@@ -14,6 +14,7 @@ export interface ToolContext {
  * Conteúdo da resposta MCP (texto)
  */
 export interface TextContent {
+	[x: string]: unknown;
 	type: "text";
 	text: string;
 }
@@ -22,6 +23,7 @@ export interface TextContent {
  * Conteúdo da resposta MCP (imagem)
  */
 export interface ImageContent {
+	[x: string]: unknown;
 	type: "image";
 	data: string;
 	mimeType: string;
@@ -31,8 +33,10 @@ export interface ImageContent {
  * Conteúdo da resposta MCP (recurso)
  */
 export interface ResourceContent {
+	[x: string]: unknown;
 	type: "resource";
 	resource: {
+		[x: string]: unknown;
 		uri: string;
 		mimeType?: string;
 		text?: string;

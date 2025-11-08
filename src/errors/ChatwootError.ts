@@ -20,8 +20,11 @@ export class ChatwootError extends Error {
 		this.response = response;
 		this.timestamp = new Date();
 
-		// Mantém stack trace correto
-		Error.captureStackTrace(this, this.constructor);
+		// Mantém stack trace correto (disponível apenas em Node.js)
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		if ((Error as any).captureStackTrace) {
+			(Error as any).captureStackTrace(this, this.constructor);
+		}
 	}
 
 	/**
