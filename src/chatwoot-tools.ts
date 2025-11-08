@@ -11,6 +11,7 @@ import type {
 	ChatwootConfig,
 	ChatwootErrorResponse,
 	ConversationStatus,
+	ConversationPriority,
 	MessageType,
 } from "./types";
 
@@ -45,6 +46,7 @@ import {
 	ERROR_MESSAGES,
 	SUCCESS_MESSAGES,
 	CONVERSATION_STATUSES,
+	CONVERSATION_PRIORITIES,
 	MESSAGE_TYPES,
 } from "./constants";
 
@@ -198,6 +200,16 @@ export class ChatwootTools {
 		this.registerSendMessageTool();
 		this.registerUpdateConversationTool();
 
+		// Advanced Conversation Management
+		this.registerListMessagesTool();
+		this.registerGetConversationTool();
+		this.registerAssignConversationTool();
+		this.registerAddConversationLabelsTool();
+		this.registerRemoveConversationLabelsTool();
+		this.registerSetConversationPriorityTool();
+		this.registerSendPrivateNoteTool();
+		this.registerToggleConversationStatusTool();
+
 		// Agents & Teams
 		this.registerListAgentsTool();
 		this.registerListTeamsTool();
@@ -217,7 +229,7 @@ export class ChatwootTools {
 		this.registerSearchContactsTool();
 
 		this.logger.info("Ferramentas registradas com sucesso", {
-			count: 19,
+			count: 27,
 		});
 	}
 
@@ -1482,6 +1494,611 @@ export class ChatwootTools {
 					this.logger.error("Erro ao buscar contatos", error as Error, {
 						clientId,
 						query,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_messages
+	 * Lista todas as mensagens de uma conversa
+	 */
+	private registerListMessagesTool() {
+		this.server.tool(
+			"chatwoot_list_messages",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+			},
+			async ({ conversation_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando mensagens", { clientId, conversation_id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `messages:${clientId}:${conversation_id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Messages obtidos do cache", { clientId, conversation_id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const messages = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.MESSAGES(config.accountId, conversation_id),
+					);
+
+					// Armazena no cache por 2 minutos (mensagens mudam frequentemente)
+					chatwootCache.set(cacheKey, messages, 2 * 60 * 1000);
+
+					this.logger.info("Mensagens listadas com sucesso", {
+						clientId,
+						conversation_id,
+						count: Array.isArray(messages) ? messages.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(messages)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar mensagens", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_conversation
+	 * Obtém detalhes completos de uma conversa específica
+	 */
+	private registerGetConversationTool() {
+		this.server.tool(
+			"chatwoot_get_conversation",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+			},
+			async ({ conversation_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo conversa", { clientId, conversation_id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `conversation:${clientId}:${conversation_id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Conversation obtido do cache", { clientId, conversation_id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const conversation = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id),
+					);
+
+					// Armazena no cache por 3 minutos
+					chatwootCache.set(cacheKey, conversation, 3 * 60 * 1000);
+
+					this.logger.info("Conversa obtida com sucesso", {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [formatTextResponse(conversation)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter conversa", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_assign_conversation
+	 * Atribui uma conversa a um agente ou equipe
+	 */
+	private registerAssignConversationTool() {
+		this.server.tool(
+			"chatwoot_assign_conversation",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+				assignee_id: z
+					.number()
+					.int()
+					.positive("assignee_id deve ser um número positivo")
+					.optional()
+					.describe("ID do agente (opcional)"),
+				team_id: z
+					.number()
+					.int()
+					.positive("team_id deve ser um número positivo")
+					.optional()
+					.describe("ID da equipe (opcional)"),
+			},
+			async ({ conversation_id, assignee_id, team_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atribuindo conversa", {
+						clientId,
+						conversation_id,
+						assignee_id,
+						team_id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const body: Record<string, unknown> = {};
+					if (assignee_id !== undefined) {
+						body.assignee_id = assignee_id;
+					}
+					if (team_id !== undefined) {
+						body.team_id = team_id;
+					}
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id),
+						{
+							method: "PATCH",
+							body: JSON.stringify(body),
+						},
+					);
+
+					// Invalida cache da conversa
+					chatwootCache.delete(`conversation:${clientId}:${conversation_id}`);
+
+					this.logger.info("Conversa atribuída com sucesso", {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Conversa atribuída com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atribuir conversa", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_add_conversation_labels
+	 * Adiciona etiquetas a uma conversa
+	 */
+	private registerAddConversationLabelsTool() {
+		this.server.tool(
+			"chatwoot_add_conversation_labels",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+				labels: z
+					.array(z.string())
+					.min(1, "Deve fornecer pelo menos uma label")
+					.describe("Array de títulos de labels a adicionar"),
+			},
+			async ({ conversation_id, labels }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Adicionando labels à conversa", {
+						clientId,
+						conversation_id,
+						labels,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const response = await this.makeRequest(
+						clientId,
+						`${API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id)}/labels`,
+						{
+							method: "POST",
+							body: JSON.stringify({ labels }),
+						},
+					);
+
+					// Invalida cache da conversa
+					chatwootCache.delete(`conversation:${clientId}:${conversation_id}`);
+
+					this.logger.info("Labels adicionados com sucesso", {
+						clientId,
+						conversation_id,
+						labels,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Labels adicionados com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao adicionar labels", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_remove_conversation_labels
+	 * Remove etiquetas de uma conversa
+	 */
+	private registerRemoveConversationLabelsTool() {
+		this.server.tool(
+			"chatwoot_remove_conversation_labels",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+				labels: z
+					.array(z.string())
+					.min(1, "Deve fornecer pelo menos uma label")
+					.describe("Array de títulos de labels a remover"),
+			},
+			async ({ conversation_id, labels }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Removendo labels da conversa", {
+						clientId,
+						conversation_id,
+						labels,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const response = await this.makeRequest(
+						clientId,
+						`${API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id)}/labels`,
+						{
+							method: "DELETE",
+							body: JSON.stringify({ labels }),
+						},
+					);
+
+					// Invalida cache da conversa
+					chatwootCache.delete(`conversation:${clientId}:${conversation_id}`);
+
+					this.logger.info("Labels removidos com sucesso", {
+						clientId,
+						conversation_id,
+						labels,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Labels removidos com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao remover labels", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_set_conversation_priority
+	 * Define a prioridade de uma conversa
+	 */
+	private registerSetConversationPriorityTool() {
+		this.server.tool(
+			"chatwoot_set_conversation_priority",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+				priority: z
+					.enum(CONVERSATION_PRIORITIES as [ConversationPriority, ...ConversationPriority[]])
+					.describe("Prioridade: urgent, high, medium, low, none"),
+			},
+			async ({ conversation_id, priority }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Definindo prioridade da conversa", {
+						clientId,
+						conversation_id,
+						priority,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id),
+						{
+							method: "PATCH",
+							body: JSON.stringify({ priority }),
+						},
+					);
+
+					// Invalida cache da conversa
+					chatwootCache.delete(`conversation:${clientId}:${conversation_id}`);
+
+					this.logger.info("Prioridade definida com sucesso", {
+						clientId,
+						conversation_id,
+						priority,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(
+								`Prioridade alterada para ${priority}`,
+								response,
+							),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao definir prioridade", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_send_private_note
+	 * Envia uma nota privada (visível apenas para agentes) em uma conversa
+	 */
+	private registerSendPrivateNoteTool() {
+		this.server.tool(
+			"chatwoot_send_private_note",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+				message: z
+					.string()
+					.min(1, "Mensagem não pode ser vazia")
+					.describe("Conteúdo da nota privada"),
+			},
+			async ({ conversation_id, message }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Enviando nota privada", {
+						clientId,
+						conversation_id,
+						messageLength: message.length,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Sanitiza mensagem
+					const sanitizedMessage = sanitizeString(message);
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.MESSAGES(config.accountId, conversation_id),
+						{
+							method: "POST",
+							body: JSON.stringify({
+								content: sanitizedMessage,
+								message_type: "outgoing",
+								private: true,
+							}),
+						},
+					);
+
+					// Invalida cache de mensagens da conversa
+					chatwootCache.delete(`messages:${clientId}:${conversation_id}`);
+
+					this.logger.info("Nota privada enviada com sucesso", {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage("Nota privada enviada com sucesso!", response),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao enviar nota privada", error as Error, {
+						clientId,
+						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_toggle_conversation_status
+	 * Alterna o status de uma conversa entre open e resolved
+	 */
+	private registerToggleConversationStatusTool() {
+		this.server.tool(
+			"chatwoot_toggle_conversation_status",
+			{
+				conversation_id: z
+					.number()
+					.int()
+					.positive("conversation_id deve ser um número positivo")
+					.describe("ID da conversa"),
+			},
+			async ({ conversation_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Alternando status da conversa", {
+						clientId,
+						conversation_id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Primeiro obtém a conversa para saber o status atual
+					const conversation = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id),
+					);
+
+					// Determina o novo status
+					const currentStatus = (conversation as any).status;
+					const newStatus = currentStatus === "open" ? "resolved" : "open";
+
+					// Atualiza o status
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONVERSATION(config.accountId, conversation_id),
+						{
+							method: "PATCH",
+							body: JSON.stringify({ status: newStatus }),
+						},
+					);
+
+					// Invalida cache da conversa
+					chatwootCache.delete(`conversation:${clientId}:${conversation_id}`);
+
+					this.logger.info("Status alternado com sucesso", {
+						clientId,
+						conversation_id,
+						oldStatus: currentStatus,
+						newStatus,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(
+								`Status alterado de ${currentStatus} para ${newStatus}`,
+								response,
+							),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao alternar status", error as Error, {
+						clientId,
+						conversation_id,
 					});
 
 					return {
