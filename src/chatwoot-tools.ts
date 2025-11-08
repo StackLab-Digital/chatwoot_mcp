@@ -259,8 +259,15 @@ export class ChatwootTools {
 		this.registerGetLabelMetricsTool();
 		this.registerGetAccountSummaryTool();
 
+		// Custom Attributes
+		this.registerListCustomAttributesTool();
+		this.registerGetCustomAttributeTool();
+		this.registerCreateCustomAttributeTool();
+		this.registerUpdateCustomAttributeTool();
+		this.registerDeleteCustomAttributeTool();
+
 		this.logger.info("Ferramentas registradas com sucesso", {
-			count: 50,
+			count: 55,
 		});
 	}
 
@@ -3621,6 +3628,335 @@ export class ChatwootTools {
 				} catch (error) {
 					this.logger.error("Erro ao obter resumo da conta", error as Error, {
 						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_custom_attributes
+	 * Lista todos os campos personalizados da conta
+	 */
+	private registerListCustomAttributesTool() {
+		this.server.tool(
+			"chatwoot_list_custom_attributes",
+			{
+				attribute_model: z.enum(["conversation_attribute", "contact_attribute"]).optional().describe("Modelo do atributo (opcional)"),
+			},
+			async ({ attribute_model }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando custom attributes", { clientId, attribute_model });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `custom_attributes:${clientId}:${attribute_model || "all"}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Custom attributes obtidos do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					let path = API_ENDPOINTS.CUSTOM_ATTRIBUTES(config.accountId);
+					if (attribute_model) {
+						path += `?attribute_model=${attribute_model}`;
+					}
+
+					const attributes = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 15 minutos
+					chatwootCache.set(cacheKey, attributes, 15 * 60 * 1000);
+
+					this.logger.info("Custom attributes listados com sucesso", {
+						clientId,
+						count: Array.isArray(attributes) ? attributes.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(attributes)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar custom attributes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_custom_attribute
+	 * Obtém detalhes de um campo personalizado específico
+	 */
+	private registerGetCustomAttributeTool() {
+		this.server.tool(
+			"chatwoot_get_custom_attribute",
+			{
+				id: z.number().int().positive("id deve ser um número positivo").describe("ID do custom attribute"),
+			},
+			async ({ id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo custom attribute", { clientId, id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `custom_attribute:${clientId}:${id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Custom attribute obtido do cache", { clientId, id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const attribute = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CUSTOM_ATTRIBUTE(config.accountId, id),
+					);
+
+					// Armazena no cache por 15 minutos
+					chatwootCache.set(cacheKey, attribute, 15 * 60 * 1000);
+
+					this.logger.info("Custom attribute obtido com sucesso", { clientId, id });
+
+					return {
+						content: [formatTextResponse(attribute)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter custom attribute", error as Error, {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_custom_attribute
+	 * Cria um novo campo personalizado
+	 */
+	private registerCreateCustomAttributeTool() {
+		this.server.tool(
+			"chatwoot_create_custom_attribute",
+			{
+				attribute_display_name: z.string().min(1, "Nome não pode ser vazio").describe("Nome de exibição do campo"),
+				attribute_key: z.string().min(1, "Key não pode ser vazia").describe("Chave única do campo (snake_case)"),
+				attribute_display_type: z.enum(["text", "number", "link", "date", "list", "checkbox"]).describe("Tipo de dados do campo"),
+				attribute_model: z.enum(["conversation_attribute", "contact_attribute"]).describe("Modelo: conversation ou contact"),
+				attribute_description: z.string().optional().describe("Descrição do campo"),
+				attribute_values: z.array(z.string()).optional().describe("Valores para tipo 'list'"),
+				default_value: z.union([z.string(), z.number(), z.boolean()]).optional().describe("Valor padrão"),
+				regex_pattern: z.string().optional().describe("Pattern de validação (regex)"),
+				regex_cue: z.string().optional().describe("Mensagem de ajuda para o regex"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando custom attribute", {
+						clientId,
+						key: params.attribute_key,
+						type: params.attribute_display_type,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const attribute = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CUSTOM_ATTRIBUTES(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de custom attributes
+					chatwootCache.delete(`custom_attributes:${clientId}:all`);
+					chatwootCache.delete(`custom_attributes:${clientId}:${params.attribute_model}`);
+
+					this.logger.info("Custom attribute criado com sucesso", {
+						clientId,
+						key: params.attribute_key,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Campo personalizado"), attribute),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar custom attribute", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_custom_attribute
+	 * Atualiza um campo personalizado existente
+	 */
+	private registerUpdateCustomAttributeTool() {
+		this.server.tool(
+			"chatwoot_update_custom_attribute",
+			{
+				id: z.number().int().positive("id deve ser um número positivo").describe("ID do custom attribute"),
+				attribute_display_name: z.string().optional().describe("Novo nome de exibição"),
+				attribute_description: z.string().optional().describe("Nova descrição"),
+				attribute_values: z.array(z.string()).optional().describe("Novos valores para tipo 'list'"),
+				default_value: z.union([z.string(), z.number(), z.boolean()]).optional().describe("Novo valor padrão"),
+				regex_pattern: z.string().optional().describe("Novo pattern de validação"),
+				regex_cue: z.string().optional().describe("Nova mensagem de ajuda"),
+			},
+			async ({ id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando custom attribute", {
+						clientId,
+						id,
+						fields: Object.keys(params),
+					});
+
+					const config = this.getConfig(clientId);
+
+					const attribute = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CUSTOM_ATTRIBUTE(config.accountId, id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida caches
+					chatwootCache.delete(`custom_attribute:${clientId}:${id}`);
+					chatwootCache.delete(`custom_attributes:${clientId}:all`);
+					chatwootCache.delete(`custom_attributes:${clientId}:conversation_attribute`);
+					chatwootCache.delete(`custom_attributes:${clientId}:contact_attribute`);
+
+					this.logger.info("Custom attribute atualizado com sucesso", {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Campo personalizado"), attribute),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar custom attribute", error as Error, {
+						clientId,
+						id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_delete_custom_attribute
+	 * Deleta um campo personalizado
+	 */
+	private registerDeleteCustomAttributeTool() {
+		this.server.tool(
+			"chatwoot_delete_custom_attribute",
+			{
+				id: z.number().int().positive("id deve ser um número positivo").describe("ID do custom attribute"),
+			},
+			async ({ id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Deletando custom attribute", { clientId, id });
+
+					const config = this.getConfig(clientId);
+
+					await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CUSTOM_ATTRIBUTE(config.accountId, id),
+						{
+							method: "DELETE",
+						},
+					);
+
+					// Invalida caches
+					chatwootCache.delete(`custom_attribute:${clientId}:${id}`);
+					chatwootCache.delete(`custom_attributes:${clientId}:all`);
+					chatwootCache.delete(`custom_attributes:${clientId}:conversation_attribute`);
+					chatwootCache.delete(`custom_attributes:${clientId}:contact_attribute`);
+
+					this.logger.info("Custom attribute deletado com sucesso", { clientId, id });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.DELETED("Campo personalizado")),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao deletar custom attribute", error as Error, {
+						clientId,
+						id,
 					});
 
 					return {
