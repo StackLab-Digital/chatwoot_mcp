@@ -251,8 +251,16 @@ export class ChatwootTools {
 		// Message Management
 		this.registerDeleteMessageTool();
 
+		// Reports & Analytics
+		this.registerGetConversationMetricsTool();
+		this.registerGetAgentMetricsTool();
+		this.registerGetTeamMetricsTool();
+		this.registerGetInboxMetricsTool();
+		this.registerGetLabelMetricsTool();
+		this.registerGetAccountSummaryTool();
+
 		this.logger.info("Ferramentas registradas com sucesso", {
-			count: 44,
+			count: 50,
 		});
 	}
 
@@ -3175,6 +3183,444 @@ export class ChatwootTools {
 					this.logger.error("Erro ao alternar status", error as Error, {
 						clientId,
 						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_conversation_metrics
+	 * Obtém métricas de conversas (total, tempo resposta, resolução)
+	 */
+	private registerGetConversationMetricsTool() {
+		this.server.tool(
+			"chatwoot_get_conversation_metrics",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+				type: z.enum(["account", "agent", "inbox", "label", "team"]).default("account").describe("Tipo de métrica"),
+				id: z.number().int().positive().optional().describe("ID do agente/inbox/label/team (se type não for account)"),
+			},
+			async ({ since, until, type, id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo métricas de conversas", {
+						clientId,
+						since,
+						until,
+						type,
+						id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+					params.append("type", type);
+					if (id !== undefined) params.append("id", id.toString());
+
+					const path = `${API_ENDPOINTS.REPORTS_CONVERSATIONS(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_conversations:${clientId}:${type}:${id || "all"}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Métricas obtidas do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const metrics = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, metrics, 5 * 60 * 1000);
+
+					this.logger.info("Métricas de conversas obtidas com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(metrics)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter métricas de conversas", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_agent_metrics
+	 * Obtém métricas de performance dos agentes
+	 */
+	private registerGetAgentMetricsTool() {
+		this.server.tool(
+			"chatwoot_get_agent_metrics",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+			},
+			async ({ since, until }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo métricas de agentes", {
+						clientId,
+						since,
+						until,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+
+					const path = `${API_ENDPOINTS.REPORTS_AGENTS(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_agents:${clientId}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Métricas de agentes obtidas do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const metrics = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, metrics, 5 * 60 * 1000);
+
+					this.logger.info("Métricas de agentes obtidas com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(metrics)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter métricas de agentes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_team_metrics
+	 * Obtém métricas de performance das equipes
+	 */
+	private registerGetTeamMetricsTool() {
+		this.server.tool(
+			"chatwoot_get_team_metrics",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+				team_id: z.number().int().positive().optional().describe("ID da equipe específica (opcional)"),
+			},
+			async ({ since, until, team_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo métricas de equipes", {
+						clientId,
+						since,
+						until,
+						team_id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+					params.append("type", "team");
+					if (team_id !== undefined) params.append("id", team_id.toString());
+
+					const path = `${API_ENDPOINTS.REPORTS_CONVERSATIONS(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_teams:${clientId}:${team_id || "all"}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Métricas de equipes obtidas do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const metrics = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, metrics, 5 * 60 * 1000);
+
+					this.logger.info("Métricas de equipes obtidas com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(metrics)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter métricas de equipes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_inbox_metrics
+	 * Obtém métricas por inbox
+	 */
+	private registerGetInboxMetricsTool() {
+		this.server.tool(
+			"chatwoot_get_inbox_metrics",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+				inbox_id: z.number().int().positive().optional().describe("ID do inbox específico (opcional)"),
+			},
+			async ({ since, until, inbox_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo métricas de inboxes", {
+						clientId,
+						since,
+						until,
+						inbox_id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+					params.append("type", "inbox");
+					if (inbox_id !== undefined) params.append("id", inbox_id.toString());
+
+					const path = `${API_ENDPOINTS.REPORTS_CONVERSATIONS(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_inboxes:${clientId}:${inbox_id || "all"}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Métricas de inboxes obtidas do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const metrics = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, metrics, 5 * 60 * 1000);
+
+					this.logger.info("Métricas de inboxes obtidas com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(metrics)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter métricas de inboxes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_label_metrics
+	 * Obtém métricas por label
+	 */
+	private registerGetLabelMetricsTool() {
+		this.server.tool(
+			"chatwoot_get_label_metrics",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+				label_id: z.number().int().positive().optional().describe("ID da label específica (opcional)"),
+			},
+			async ({ since, until, label_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo métricas de labels", {
+						clientId,
+						since,
+						until,
+						label_id,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+					params.append("type", "label");
+					if (label_id !== undefined) params.append("id", label_id.toString());
+
+					const path = `${API_ENDPOINTS.REPORTS_CONVERSATIONS(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_labels:${clientId}:${label_id || "all"}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Métricas de labels obtidas do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const metrics = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, metrics, 5 * 60 * 1000);
+
+					this.logger.info("Métricas de labels obtidas com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(metrics)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter métricas de labels", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_account_summary
+	 * Obtém resumo geral da conta com todas as métricas principais
+	 */
+	private registerGetAccountSummaryTool() {
+		this.server.tool(
+			"chatwoot_get_account_summary",
+			{
+				since: z.string().optional().describe("Data inicial (ISO 8601, ex: 2024-01-01)"),
+				until: z.string().optional().describe("Data final (ISO 8601, ex: 2024-12-31)"),
+			},
+			async ({ since, until }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo resumo da conta", {
+						clientId,
+						since,
+						until,
+					});
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					const params = new URLSearchParams();
+					if (since) params.append("since", since);
+					if (until) params.append("until", until);
+
+					const path = `${API_ENDPOINTS.REPORTS_SUMMARY(config.accountId)}?${params.toString()}`;
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `metrics_summary:${clientId}:${since || ""}:${until || ""}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Resumo da conta obtido do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const summary = await this.makeRequest(clientId, path);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, summary, 5 * 60 * 1000);
+
+					this.logger.info("Resumo da conta obtido com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(summary)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter resumo da conta", error as Error, {
+						clientId,
 					});
 
 					return {
