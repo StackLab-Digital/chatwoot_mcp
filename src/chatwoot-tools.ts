@@ -19,6 +19,7 @@ import {
 	ChatwootConfigError,
 	ChatwootErrorFactory,
 	ChatwootError,
+	ChatwootValidationError,
 } from "./errors";
 
 // Utils
@@ -30,6 +31,8 @@ import {
 	formatErrorMessage,
 	normalizeBaseUrl,
 	isValidUrl,
+	isValidEmail,
+	isValidPhoneNumber,
 	sanitizeString,
 	chatwootCache,
 	configCache,
@@ -178,14 +181,43 @@ export class ChatwootTools {
 	 * Registra todas as ferramentas MCP
 	 */
 	private registerTools() {
+		// Setup e configuração
 		this.registerSetupTool();
+
+		// Account & Profile
+		this.registerGetAccountTool();
+		this.registerGetProfileTool();
+		this.registerUpdateProfileTool();
+		this.registerSetAvailabilityTool();
+
+		// Inboxes & Conversations
 		this.registerListInboxesTool();
 		this.registerListConversationsTool();
+
+		// Messages
 		this.registerSendMessageTool();
 		this.registerUpdateConversationTool();
 
+		// Agents & Teams
+		this.registerListAgentsTool();
+		this.registerListTeamsTool();
+
+		// Labels
+		this.registerListLabelsTool();
+		this.registerCreateLabelTool();
+
+		// Canned Responses
+		this.registerListCannedResponsesTool();
+
+		// Contacts
+		this.registerListContactsTool();
+		this.registerGetContactTool();
+		this.registerCreateContactTool();
+		this.registerUpdateContactTool();
+		this.registerSearchContactsTool();
+
 		this.logger.info("Ferramentas registradas com sucesso", {
-			count: 5,
+			count: 19,
 		});
 	}
 
@@ -547,6 +579,909 @@ export class ChatwootTools {
 					this.logger.error("Erro ao atualizar conversa", error as Error, {
 						clientId,
 						conversation_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_account
+	 * Obtém informações da conta Chatwoot
+	 */
+	private registerGetAccountTool() {
+		this.server.tool(
+			"chatwoot_get_account",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo informações da conta", { clientId });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `account:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Account obtido do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const account = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.ACCOUNT(config.accountId),
+					);
+
+					// Armazena no cache por 30 minutos
+					chatwootCache.set(cacheKey, account, 30 * 60 * 1000);
+
+					this.logger.info("Account obtido com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(account)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter account", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_profile
+	 * Obtém perfil do agente logado
+	 */
+	private registerGetProfileTool() {
+		this.server.tool(
+			"chatwoot_get_profile",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo perfil do agente", { clientId });
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `profile:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Profile obtido do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const profile = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.PROFILE,
+					);
+
+					// Armazena no cache por 10 minutos
+					chatwootCache.set(cacheKey, profile, 10 * 60 * 1000);
+
+					this.logger.info("Profile obtido com sucesso", { clientId });
+
+					return {
+						content: [formatTextResponse(profile)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter profile", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_profile
+	 * Atualiza perfil do agente logado
+	 */
+	private registerUpdateProfileTool() {
+		this.server.tool(
+			"chatwoot_update_profile",
+			{
+				name: z.string().optional().describe("Nome do agente"),
+				display_name: z.string().optional().describe("Nome de exibição"),
+				email: z.string().email().optional().describe("Email do agente"),
+				avatar_url: z.string().url().optional().describe("URL do avatar"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando profile", {
+						clientId,
+						fields: Object.keys(params),
+					});
+
+					// Validação de email se fornecido
+					if (params.email && !isValidEmail(params.email)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_EMAIL);
+					}
+
+					// Validação de URL se fornecida
+					if (params.avatar_url && !isValidUrl(params.avatar_url)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_URL);
+					}
+
+					const profile = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.PROFILE,
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache do profile
+					chatwootCache.delete(`profile:${clientId}`);
+
+					this.logger.info("Profile atualizado com sucesso", { clientId });
+
+					return {
+						content: [
+							formatSuccessMessage("Perfil atualizado com sucesso!", profile),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar profile", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_set_availability
+	 * Define status de disponibilidade do agente
+	 */
+	private registerSetAvailabilityTool() {
+		this.server.tool(
+			"chatwoot_set_availability",
+			{
+				availability: z
+					.enum(["online", "offline", "busy"] as const)
+					.describe("Status de disponibilidade do agente"),
+			},
+			async ({ availability }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Definindo disponibilidade", {
+						clientId,
+						availability,
+					});
+
+					const response = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.PROFILE_AVAILABILITY,
+						{
+							method: "POST",
+							body: JSON.stringify({ availability }),
+						},
+					);
+
+					// Invalida cache do profile
+					chatwootCache.delete(`profile:${clientId}`);
+
+					this.logger.info("Disponibilidade atualizada com sucesso", {
+						clientId,
+						availability,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(
+								`Status alterado para ${availability}`,
+								response,
+							),
+						],
+					};
+				} catch (error) {
+					this.logger.error(
+						"Erro ao definir disponibilidade",
+						error as Error,
+						{ clientId },
+					);
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_agents
+	 * Lista todos os agentes da conta
+	 */
+	private registerListAgentsTool() {
+		this.server.tool(
+			"chatwoot_list_agents",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando agentes", { clientId });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `agents:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Agents obtidos do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const agents = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.AGENTS(config.accountId),
+					);
+
+					// Armazena no cache por 10 minutos
+					chatwootCache.set(cacheKey, agents, 10 * 60 * 1000);
+
+					this.logger.info("Agentes listados com sucesso", {
+						clientId,
+						count: Array.isArray(agents) ? agents.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(agents)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar agentes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_teams
+	 * Lista todas as equipes da conta
+	 */
+	private registerListTeamsTool() {
+		this.server.tool(
+			"chatwoot_list_teams",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando equipes", { clientId });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `teams:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Teams obtidos do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const teams = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.TEAMS(config.accountId),
+					);
+
+					// Armazena no cache por 10 minutos
+					chatwootCache.set(cacheKey, teams, 10 * 60 * 1000);
+
+					this.logger.info("Equipes listadas com sucesso", {
+						clientId,
+						count: Array.isArray(teams) ? teams.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(teams)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar equipes", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_labels
+	 * Lista todas as etiquetas da conta
+	 */
+	private registerListLabelsTool() {
+		this.server.tool(
+			"chatwoot_list_labels",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando labels", { clientId });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `labels:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Labels obtidos do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const labels = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.LABELS(config.accountId),
+					);
+
+					// Armazena no cache por 15 minutos
+					chatwootCache.set(cacheKey, labels, 15 * 60 * 1000);
+
+					this.logger.info("Labels listados com sucesso", {
+						clientId,
+						count: Array.isArray(labels) ? labels.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(labels)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar labels", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_label
+	 * Cria uma nova etiqueta
+	 */
+	private registerCreateLabelTool() {
+		this.server.tool(
+			"chatwoot_create_label",
+			{
+				title: z.string().min(1, "Título não pode ser vazio").describe("Título da etiqueta"),
+				description: z.string().optional().describe("Descrição da etiqueta"),
+				color: z.string().regex(/^#[A-Fa-f0-9]{6}$/, "Cor deve ser um código hexadecimal válido (ex: #FF5733)").describe("Cor da etiqueta em hexadecimal"),
+				show_on_sidebar: z.boolean().default(true).describe("Mostrar na barra lateral"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando label", {
+						clientId,
+						title: params.title,
+					});
+
+					const config = this.getConfig(clientId);
+
+					const label = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.LABELS(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache de labels
+					chatwootCache.delete(`labels:${clientId}`);
+
+					this.logger.info("Label criado com sucesso", {
+						clientId,
+						title: params.title,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Label"), label),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar label", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_canned_responses
+	 * Lista todas as respostas prontas da conta
+	 */
+	private registerListCannedResponsesTool() {
+		this.server.tool(
+			"chatwoot_list_canned_responses",
+			{},
+			async (_, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando respostas prontas", { clientId });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `canned:${clientId}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Canned responses obtidos do cache", { clientId });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const cannedResponses = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CANNED_RESPONSES(config.accountId),
+					);
+
+					// Armazena no cache por 15 minutos
+					chatwootCache.set(cacheKey, cannedResponses, 15 * 60 * 1000);
+
+					this.logger.info("Respostas prontas listadas com sucesso", {
+						clientId,
+						count: Array.isArray(cannedResponses) ? cannedResponses.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(cannedResponses)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar respostas prontas", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_list_contacts
+	 * Lista todos os contatos da conta
+	 */
+	private registerListContactsTool() {
+		this.server.tool(
+			"chatwoot_list_contacts",
+			{
+				page: z.number().int().positive().optional().describe("Número da página"),
+				sort: z.enum(["name", "email", "phone_number", "last_activity_at"]).optional().describe("Campo para ordenação"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Listando contatos", { clientId, params });
+
+					const config = this.getConfig(clientId);
+
+					// Constrói URL com parâmetros
+					let path = API_ENDPOINTS.CONTACTS(config.accountId);
+					const queryParams = new URLSearchParams();
+
+					if (params.page) {
+						queryParams.append("page", params.page.toString());
+					}
+
+					if (params.sort) {
+						queryParams.append("sort", params.sort);
+					}
+
+					if (queryParams.toString()) {
+						path += `?${queryParams.toString()}`;
+					}
+
+					const contacts = await this.makeRequest(clientId, path);
+
+					this.logger.info("Contatos listados com sucesso", {
+						clientId,
+						count: Array.isArray(contacts) ? contacts.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(contacts)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao listar contatos", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_get_contact
+	 * Obtém detalhes de um contato específico
+	 */
+	private registerGetContactTool() {
+		this.server.tool(
+			"chatwoot_get_contact",
+			{
+				contact_id: z.number().int().positive("contact_id deve ser um número positivo").describe("ID do contato"),
+			},
+			async ({ contact_id }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Obtendo contato", { clientId, contact_id });
+
+					const config = this.getConfig(clientId);
+
+					// Tenta obter do cache primeiro
+					const cacheKey = `contact:${clientId}:${contact_id}`;
+					const cached = chatwootCache.get(cacheKey);
+
+					if (cached) {
+						this.logger.debug("Contact obtido do cache", { clientId, contact_id });
+						return {
+							content: [formatTextResponse(cached)],
+						};
+					}
+
+					// Busca da API
+					const contact = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONTACT(config.accountId, contact_id),
+					);
+
+					// Armazena no cache por 5 minutos
+					chatwootCache.set(cacheKey, contact, 5 * 60 * 1000);
+
+					this.logger.info("Contato obtido com sucesso", { clientId, contact_id });
+
+					return {
+						content: [formatTextResponse(contact)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao obter contato", error as Error, {
+						clientId,
+						contact_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_create_contact
+	 * Cria um novo contato
+	 */
+	private registerCreateContactTool() {
+		this.server.tool(
+			"chatwoot_create_contact",
+			{
+				name: z.string().optional().describe("Nome do contato"),
+				email: z.string().email().optional().describe("Email do contato"),
+				phone_number: z.string().optional().describe("Número de telefone"),
+				identifier: z.string().optional().describe("Identificador único personalizado"),
+				avatar_url: z.string().url().optional().describe("URL do avatar"),
+				custom_attributes: z.record(z.unknown()).optional().describe("Atributos personalizados"),
+			},
+			async (params, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Criando contato", {
+						clientId,
+						email: params.email,
+					});
+
+					// Validações
+					if (params.email && !isValidEmail(params.email)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_EMAIL);
+					}
+
+					if (params.avatar_url && !isValidUrl(params.avatar_url)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_URL);
+					}
+
+					if (params.phone_number && !isValidPhoneNumber(params.phone_number)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_PHONE);
+					}
+
+					// Sanitiza nome se fornecido
+					if (params.name) {
+						params.name = sanitizeString(params.name);
+					}
+
+					const config = this.getConfig(clientId);
+
+					const contact = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONTACTS(config.accountId),
+						{
+							method: "POST",
+							body: JSON.stringify(params),
+						},
+					);
+
+					this.logger.info("Contato criado com sucesso", { clientId });
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.CREATED("Contato"), contact),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao criar contato", error as Error, {
+						clientId,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_update_contact
+	 * Atualiza um contato existente
+	 */
+	private registerUpdateContactTool() {
+		this.server.tool(
+			"chatwoot_update_contact",
+			{
+				contact_id: z.number().int().positive("contact_id deve ser um número positivo").describe("ID do contato"),
+				name: z.string().optional().describe("Nome do contato"),
+				email: z.string().email().optional().describe("Email do contato"),
+				phone_number: z.string().optional().describe("Número de telefone"),
+				avatar_url: z.string().url().optional().describe("URL do avatar"),
+				custom_attributes: z.record(z.unknown()).optional().describe("Atributos personalizados"),
+			},
+			async ({ contact_id, ...params }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Atualizando contato", {
+						clientId,
+						contact_id,
+						fields: Object.keys(params),
+					});
+
+					// Validações
+					if (params.email && !isValidEmail(params.email)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_EMAIL);
+					}
+
+					if (params.avatar_url && !isValidUrl(params.avatar_url)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_URL);
+					}
+
+					if (params.phone_number && !isValidPhoneNumber(params.phone_number)) {
+						throw new ChatwootValidationError(ERROR_MESSAGES.INVALID_PHONE);
+					}
+
+					// Sanitiza nome se fornecido
+					if (params.name) {
+						params.name = sanitizeString(params.name);
+					}
+
+					const config = this.getConfig(clientId);
+
+					const contact = await this.makeRequest(
+						clientId,
+						API_ENDPOINTS.CONTACT(config.accountId, contact_id),
+						{
+							method: "PUT",
+							body: JSON.stringify(params),
+						},
+					);
+
+					// Invalida cache do contato
+					chatwootCache.delete(`contact:${clientId}:${contact_id}`);
+
+					this.logger.info("Contato atualizado com sucesso", {
+						clientId,
+						contact_id,
+					});
+
+					return {
+						content: [
+							formatSuccessMessage(SUCCESS_MESSAGES.UPDATED("Contato"), contact),
+						],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao atualizar contato", error as Error, {
+						clientId,
+						contact_id,
+					});
+
+					return {
+						content: [
+							formatErrorMessage(
+								error instanceof Error ? error : new Error(String(error)),
+							),
+						],
+						isError: true,
+					};
+				}
+			},
+		);
+	}
+
+	/**
+	 * Ferramenta: chatwoot_search_contacts
+	 * Busca contatos por nome, email ou telefone
+	 */
+	private registerSearchContactsTool() {
+		this.server.tool(
+			"chatwoot_search_contacts",
+			{
+				query: z.string().min(1, "Query de busca não pode ser vazia").describe("Termo de busca (nome, email ou telefone)"),
+			},
+			async ({ query }, context) => {
+				const clientId = (context as any).clientId as string;
+
+				try {
+					this.logger.info("Buscando contatos", { clientId, query });
+
+					const config = this.getConfig(clientId);
+
+					// Busca da API
+					const path = `${API_ENDPOINTS.CONTACT_SEARCH(config.accountId)}?q=${encodeURIComponent(query)}`;
+
+					const contacts = await this.makeRequest(clientId, path);
+
+					this.logger.info("Busca de contatos concluída", {
+						clientId,
+						query,
+						count: Array.isArray(contacts) ? contacts.length : "unknown",
+					});
+
+					return {
+						content: [formatTextResponse(contacts)],
+					};
+				} catch (error) {
+					this.logger.error("Erro ao buscar contatos", error as Error, {
+						clientId,
+						query,
 					});
 
 					return {
